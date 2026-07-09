@@ -8,7 +8,7 @@ import {
 } from "@/lib/spotify";
 
 interface SortRequestBody {
-  action?: "sort" | "create-playlist";
+  action?: "sort" | "create-playlist" | "discard-liked";
   trackId?: string;
   trackUri?: string;
   playlistId?: string;
@@ -35,6 +35,15 @@ export async function POST(request: NextRequest) {
 
       const playlist = await createPlaylist(body.name.trim());
       return NextResponse.json({ playlist });
+    }
+
+    if (body.action === "discard-liked") {
+      if (!body.trackUri) {
+        return NextResponse.json({ error: "trackUri is required" }, { status: 400 });
+      }
+
+      await removeTrackFromLikes(body.trackUri);
+      return NextResponse.json({ ok: true });
     }
 
     const { trackId, trackUri, playlistId, removeFromSource, sourceType, sourcePlaylistId } = body;
