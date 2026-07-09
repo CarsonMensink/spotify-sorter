@@ -127,17 +127,19 @@ export function RemoveFromSourceToggle({
 interface SkipButtonProps {
   onClick: () => void;
   disabled?: boolean;
+  label?: string;
 }
 
-export function SkipButton({ onClick, disabled }: SkipButtonProps) {
+export function SkipButton({ onClick, disabled, label = "Skip" }: SkipButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-label={label}
       className="rounded-full px-4 py-2 text-sm font-medium text-[var(--text-secondary)] ring-1 ring-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-highlight)] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
     >
-      Skip
+      {label}
     </button>
   );
 }

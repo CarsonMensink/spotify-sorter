@@ -70,7 +70,11 @@ export function SortLayout({ state }: { state: SortState }) {
                   onChange={state.setRemoveFromSource}
                   sourceType={state.sourceType}
                 />
-                <SkipButton onClick={state.handleSkip} disabled={state.sorting} />
+                <SkipButton
+                  onClick={state.handleSkip}
+                  disabled={state.sorting}
+                  label={state.sourceType === "liked" ? "Remove from Likes" : "Skip"}
+                />
               </div>
             </>
           ) : (

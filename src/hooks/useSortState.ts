@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collectArtistIds, prefetchArtistGenres } from "@/lib/genre-cache";
 import { openInSpotifyApp } from "@/lib/spotify-app";
+import { removeTrackFromSourceState } from "@/lib/sort-state.mjs";
 import type { Playlist, SortFeedback, SortSourceType, Track } from "@/lib/types";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -224,17 +225,47 @@ export function useSortState() {
     showFeedback("Opened in Spotify app", "info");
   }, [currentTrack, isPlaying, showFeedback]);
 
-  const handleSkip = useCallback(() => {
+  const handleSkip = useCallback(async () => {
     if (!currentTrack) return;
+
+    if (sourceType === "liked") {
+      const skippedTrackId = currentTrack.id;
+
+      setSorting(true);
+      try {
+        await apiFetch("/api/spotify/sort", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "discard-liked", trackUri: currentTrack.uri }),
+        });
+
+        setSourceTracks((tracks) =>
+          removeTrackFromSourceState(tracks, skippedTrackId, 0).tracks,
+        );
+        setSourceTrackCount((count) =>
+          removeTrackFromSourceState([], skippedTrackId, count).sourceTrackCount,
+        );
+        setTrackIndex(0);
+        setIsPlaying(false);
+        setSelectedPlaylistId(null);
+        showFeedback("Removed from liked songs", "info");
+      } catch (error) {
+        showFeedback(
+          error instanceof Error ? error.message : "Failed to remove from liked songs",
+          "error",
+        );
+      } finally {
+        setSorting(false);
+      }
+      return;
+    }
 
     setSkippedTrackIds((prev) => new Set(prev).add(currentTrack.id));
     setTrackIndex((index) => index + 1);
     setIsPlaying(false);
     setSelectedPlaylistId(null);
 
-    const skipLabel =
-      sourceType === "liked" ? "Skipped — showing next like" : "Skipped — showing next track";
-    showFeedback(skipLabel, "info");
+    showFeedback("Skipped — showing next track", "info");
   }, [currentTrack, showFeedback, sourceType]);
 
   const refreshSourceData = useCallback(async () => {
@@ -288,8 +319,12 @@ export function useSortState() {
         );
 
         if (removeFromSource) {
-          setSourceTrackCount((count) => Math.max(0, count - 1));
-          setSourceTracks((tracks) => tracks.filter((track) => track.id !== sortedTrackId));
+          setSourceTracks((tracks) =>
+            removeTrackFromSourceState(tracks, sortedTrackId, 0).tracks,
+          );
+          setSourceTrackCount((count) =>
+            removeTrackFromSourceState([], sortedTrackId, count).sourceTrackCount,
+          );
           if (sourceType === "playlist" && sourcePlaylistId) {
             setPlaylists((prev) =>
               prev.map((playlist) =>
