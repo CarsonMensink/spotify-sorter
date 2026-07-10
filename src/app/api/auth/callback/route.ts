@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exchangeCodeForTokens, setTokenCookies } from "@/lib/spotify";
 import { getServerConfigError } from "@/lib/spotify-constants";
+import { getSpotifyRedirectUri } from "@/lib/app-url";
 
 interface CallbackBody {
   code?: string;
   codeVerifier?: string;
-  redirectUri?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -21,14 +21,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  const { code, codeVerifier, redirectUri } = body;
+  const { code, codeVerifier } = body;
 
-  if (!code || !codeVerifier || !redirectUri) {
+  if (!code || !codeVerifier) {
     return NextResponse.json({ error: "Missing OAuth parameters" }, { status: 400 });
   }
 
   try {
-    const tokens = await exchangeCodeForTokens(code, codeVerifier, redirectUri);
+    const tokens = await exchangeCodeForTokens(code, codeVerifier, getSpotifyRedirectUri());
     await setTokenCookies(tokens);
     return NextResponse.json({ ok: true });
   } catch (error) {

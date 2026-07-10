@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { consumeOAuthSession, getRedirectUri } from "@/lib/spotify-auth";
+import { consumeOAuthSession } from "@/lib/spotify-auth";
 
 function CallbackContent() {
   const router = useRouter();
@@ -38,7 +38,6 @@ function CallbackContent() {
       body: JSON.stringify({
         code,
         codeVerifier,
-        redirectUri: getRedirectUri(),
       }),
     })
       .then(async (res) => {

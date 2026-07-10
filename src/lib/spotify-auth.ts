@@ -1,4 +1,7 @@
 import { SCOPES, SPOTIFY_AUTH } from "@/lib/spotify-constants";
+import { getSpotifyRedirectUri } from "@/lib/app-url";
+
+export { getCanonicalAppUrl } from "@/lib/app-url";
 
 const VERIFIER_KEY = "spotify_pkce_verifier";
 const STATE_KEY = "spotify_oauth_state";
@@ -27,23 +30,8 @@ export function getSpotifyClientId(): string | null {
   return process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? null;
 }
 
-export function getCanonicalAppUrl(currentUrl: string): string | null {
-  const url = new URL(currentUrl);
-  if (url.hostname !== "localhost") {
-    return null;
-  }
-
-  url.hostname = "127.0.0.1";
-  return url.toString();
-}
-
 export function getRedirectUri(): string {
-  if (typeof window === "undefined") {
-    return "";
-  }
-  // Spotify rejects "localhost" — loopback IP is required (see Spotify redirect URI docs).
-  const origin = window.location.origin.replace("://localhost", "://127.0.0.1");
-  return `${origin}/callback`;
+  return getSpotifyRedirectUri();
 }
 
 /** Redirect the user to Spotify's login page (standard OAuth PKCE). */

@@ -35,10 +35,10 @@ describe("spotify-auth", () => {
     expect(getSpotifyClientId()).toBeNull();
   });
 
-  test("returns an empty redirect URI on the server", () => {
+  test("uses the stable local redirect URI on the server", () => {
     vi.stubGlobal("window", undefined);
 
-    expect(getRedirectUri()).toBe("");
+    expect(getRedirectUri()).toBe("http://127.0.0.1:3000/callback");
   });
 
   test("uses loopback IP instead of localhost in browser redirect URI", () => {
@@ -53,9 +53,11 @@ describe("spotify-auth", () => {
     );
   });
 
-  test("does not canonicalize non-localhost app URLs", () => {
+  test("canonicalizes all alternate local hosts to the loopback origin", () => {
     expect(getCanonicalAppUrl("http://127.0.0.1:3000/")).toBeNull();
-    expect(getCanonicalAppUrl("https://sort.example.com/")).toBeNull();
+    expect(getCanonicalAppUrl("http://192.168.1.10:3000/sort")).toBe(
+      "http://127.0.0.1:3000/sort",
+    );
   });
 
   test("consumes and removes OAuth verifier and state from session storage", () => {
