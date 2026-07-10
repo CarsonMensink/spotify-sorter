@@ -2,11 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import {
-  getCanonicalAppUrl,
-  getSpotifyClientId,
-  loginWithSpotify,
-} from "@/lib/spotify-auth";
+import { getSpotifyClientId, loginWithSpotify } from "@/lib/spotify-auth";
 import type { SpotifySession } from "@/lib/types";
 
 function LandingContent() {
@@ -21,12 +17,6 @@ function LandingContent() {
   const authError = searchParams.get("error");
 
   useEffect(() => {
-    const canonicalUrl = getCanonicalAppUrl(window.location.href);
-    if (canonicalUrl) {
-      window.location.replace(canonicalUrl);
-      return;
-    }
-
     fetch("/api/auth/session")
       .then((res) => res.json())
       .then((data: SpotifySession) => setSession(data))

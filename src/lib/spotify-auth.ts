@@ -1,8 +1,6 @@
 import { SCOPES, SPOTIFY_AUTH } from "@/lib/spotify-constants";
 import { getSpotifyRedirectUri } from "@/lib/app-url";
 
-export { getCanonicalAppUrl } from "@/lib/app-url";
-
 const VERIFIER_KEY = "spotify_pkce_verifier";
 const STATE_KEY = "spotify_oauth_state";
 
