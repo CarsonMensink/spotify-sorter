@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   consumeOAuthSession,
+  getCanonicalAppUrl,
   getRedirectUri,
   getSpotifyClientId,
 } from "@/lib/spotify-auth";
@@ -44,6 +45,17 @@ describe("spotify-auth", () => {
     vi.stubGlobal("window", { location: { origin: "http://localhost:3000" } });
 
     expect(getRedirectUri()).toBe("http://127.0.0.1:3000/callback");
+  });
+
+  test("canonicalizes a localhost app URL to the loopback IP", () => {
+    expect(getCanonicalAppUrl("http://localhost:3000/?source=login#top")).toBe(
+      "http://127.0.0.1:3000/?source=login#top",
+    );
+  });
+
+  test("does not canonicalize non-localhost app URLs", () => {
+    expect(getCanonicalAppUrl("http://127.0.0.1:3000/")).toBeNull();
+    expect(getCanonicalAppUrl("https://sort.example.com/")).toBeNull();
   });
 
   test("consumes and removes OAuth verifier and state from session storage", () => {

@@ -27,6 +27,16 @@ export function getSpotifyClientId(): string | null {
   return process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? null;
 }
 
+export function getCanonicalAppUrl(currentUrl: string): string | null {
+  const url = new URL(currentUrl);
+  if (url.hostname !== "localhost") {
+    return null;
+  }
+
+  url.hostname = "127.0.0.1";
+  return url.toString();
+}
+
 export function getRedirectUri(): string {
   if (typeof window === "undefined") {
     return "";
