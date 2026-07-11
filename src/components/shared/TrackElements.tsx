@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { formatAddedAt, formatDuration } from "@/lib/format";
 import type { Playlist, Track } from "@/lib/types";
 
@@ -40,13 +41,13 @@ export function AlbumArt({ track, size = "md", isPlaying }: AlbumArtProps) {
 interface PlayButtonProps {
   isPlaying: boolean;
   onClick: () => void;
-  size?: "sm" | "lg";
+  size?: "sm" | "md" | "lg";
   disabled?: boolean;
 }
 
 export function PlayButton({ isPlaying, onClick, size = "sm", disabled }: PlayButtonProps) {
-  const sizeClass = size === "lg" ? "h-14 w-14" : "h-10 w-10";
-  const iconSize = size === "lg" ? "h-6 w-6" : "h-4 w-4";
+  const sizeClass = size === "lg" ? "h-14 w-14" : size === "md" ? "h-12 w-12" : "h-10 w-10";
+  const iconSize = size === "lg" ? "h-6 w-6" : size === "md" ? "h-5 w-5" : "h-4 w-4";
 
   return (
     <button
@@ -99,17 +100,19 @@ interface RemoveFromSourceToggleProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   sourceType: "liked" | "playlist";
+  compact?: boolean;
 }
 
 export function RemoveFromSourceToggle({
   checked,
   onChange,
   sourceType,
+  compact,
 }: RemoveFromSourceToggleProps) {
   const label =
     sourceType === "liked"
-      ? "Remove from likes after sorting"
-      : "Remove from playlist after sorting";
+      ? "Remove from likes"
+      : "Remove from playlist";
 
   return (
     <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[var(--text-secondary)] select-none">
@@ -117,30 +120,96 @@ export function RemoveFromSourceToggle({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 rounded border-[var(--border-subtle)] bg-[var(--bg-highlight)] accent-[var(--spotify-green)]"
+        className={`rounded border-[var(--border-subtle)] bg-[var(--bg-highlight)] accent-[var(--spotify-green)] ${compact ? "h-4 w-4" : "h-5 w-5"}`}
       />
-      {label}
+      <span>{label}</span>
+      {sourceType === "liked" && (
+        <span
+          className="flex h-4 w-4 items-center justify-center rounded-full border border-[var(--text-muted)] text-[10px] font-semibold text-[var(--text-muted)]"
+          title="When enabled, sorting a song also removes it from Liked Songs."
+        >
+          i
+        </span>
+      )}
     </label>
+  );
+}
+
+interface RoundActionButtonProps {
+  onClick: () => void;
+  disabled?: boolean;
+  label?: string;
+  variant?: "neutral" | "danger";
+  children: ReactNode;
+}
+
+export function RoundActionButton({
+  onClick,
+  disabled,
+  label,
+  variant = "neutral",
+  children,
+}: RoundActionButtonProps) {
+  return (
+    <div className="flex min-w-16 flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        className={`flex h-12 w-12 items-center justify-center rounded-full transition-all hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+          variant === "danger"
+            ? "bg-[var(--bg-highlight)] text-white hover:bg-red-500/20 hover:text-red-200"
+            : "bg-[var(--bg-highlight)] text-white hover:bg-[#333]"
+        }`}
+      >
+        {children}
+      </button>
+      {label && <span className="text-xs text-[var(--text-secondary)]">{label}</span>}
+    </div>
   );
 }
 
 interface SkipButtonProps {
   onClick: () => void;
   disabled?: boolean;
-  label?: string;
 }
 
-export function SkipButton({ onClick, disabled, label = "Skip" }: SkipButtonProps) {
+export function SkipButton({ onClick, disabled }: SkipButtonProps) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className="rounded-full px-4 py-2 text-sm font-medium text-[var(--text-secondary)] ring-1 ring-[var(--border-subtle)] transition-colors hover:bg-[var(--bg-highlight)] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      {label}
-    </button>
+    <RoundActionButton onClick={onClick} disabled={disabled} label="Skip">
+      <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 5.75c0-.83.96-1.3 1.62-.8L14 10.48V5.75c0-.83.96-1.3 1.62-.8l7 5.25a1 1 0 0 1 0 1.6l-7 5.25c-.66.5-1.62.03-1.62-.8v-4.73l-7.38 5.53c-.66.5-1.62.03-1.62-.8V5.75Z" />
+      </svg>
+    </RoundActionButton>
+  );
+}
+
+export function SkipInfo() {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-secondary)]">
+      <svg
+        className="mt-0.5 h-5 w-5 shrink-0 text-[var(--spotify-green)]"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M12 3.5a6.5 6.5 0 0 0-3.72 11.83c.45.31.72.82.72 1.37V18h6v-1.3c0-.55.27-1.06.72-1.37A6.5 6.5 0 0 0 12 3.5Z"
+        />
+        <path strokeLinecap="round" strokeWidth={2} d="M9.5 21h5" />
+      </svg>
+      <p>
+        Skipped songs won&apos;t be sorted right now.
+        <br />
+        You can revisit them later.
+      </p>
+    </div>
   );
 }
 

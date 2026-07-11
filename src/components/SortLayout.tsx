@@ -1,7 +1,6 @@
 "use client";
 
 import type { SortState } from "@/hooks/useSortState";
-import { useTrackDetails } from "@/hooks/useTrackDetails";
 import { PlaylistPanel } from "@/components/shared/PlaylistElements";
 import { SourceSelector } from "@/components/shared/SourceSelector";
 import {
@@ -9,8 +8,9 @@ import {
   EmptyInbox,
   PlayButton,
   RemoveFromSourceToggle,
+  RoundActionButton,
+  SkipInfo,
   SkipButton,
-  TrackGenreSection,
   TrackInfo,
 } from "@/components/shared/TrackElements";
 
@@ -21,17 +21,6 @@ export function SortLayout({ state }: { state: SortState }) {
 
   const hasTracks = state.currentTrack !== null;
 
-  const excludePlaylistIds =
-    state.sourceType === "playlist" && state.sourcePlaylistId
-      ? [state.sourcePlaylistId]
-      : [];
-
-  const trackDetails = useTrackDetails(
-    state.currentTrack,
-    state.playlists,
-    excludePlaylistIds,
-  );
-
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch lg:gap-8">
       <div className="flex h-full min-h-0 flex-col gap-6 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6">
@@ -40,41 +29,56 @@ export function SortLayout({ state }: { state: SortState }) {
         {showTrackPanel ? (
           hasTracks ? (
             <>
-              <div className="flex gap-5">
+              <div className="flex flex-col gap-5 border-b border-[var(--border-subtle)] pb-6 sm:flex-row sm:items-center">
                 <AlbumArt track={state.currentTrack!} size="md" isPlaying={state.isPlaying} />
-                <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-5">
                   <TrackInfo track={state.currentTrack!} compact />
-                  <PlayButton
-                    isPlaying={state.isPlaying}
-                    onClick={state.handlePlay}
-                    disabled={state.sorting}
-                  />
+                  <div className="flex items-start gap-4">
+                    <div className="flex min-w-16 flex-col items-center gap-2">
+                      <PlayButton
+                        isPlaying={state.isPlaying}
+                        onClick={state.handlePlay}
+                        disabled={state.sorting}
+                        size="md"
+                      />
+                    </div>
+                    <SkipButton onClick={state.handleSkip} disabled={state.sorting} />
+                    <RoundActionButton
+                      onClick={state.handleRemoveFromLikes}
+                      disabled={state.sorting || state.sourceType !== "liked"}
+                      label="Remove"
+                      variant="danger"
+                    >
+                      <svg
+                        className="h-5 w-5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="m6 6 12 12M18 6 6 18"
+                        />
+                      </svg>
+                    </RoundActionButton>
+                  </div>
                 </div>
               </div>
 
-              <div className="border-t border-[var(--border-subtle)] pt-4">
+              <div>
                 <TrackInfo track={state.currentTrack!} />
               </div>
 
-              <TrackGenreSection
-                genres={trackDetails.genres}
-                recommendedPlaylists={trackDetails.recommendedPlaylists}
-                loading={trackDetails.loading}
-                onSelectPlaylist={state.handleSort}
-                disabled={state.sorting}
-              />
-
-              <div className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-4">
+              <div className="flex flex-col gap-5 border-t border-[var(--border-subtle)] pt-5">
                 <RemoveFromSourceToggle
                   checked={state.removeFromSource}
                   onChange={state.setRemoveFromSource}
                   sourceType={state.sourceType}
                 />
-                <SkipButton
-                  onClick={state.handleSkip}
-                  disabled={state.sorting}
-                  label={state.sourceType === "liked" ? "Remove from Likes" : "Skip"}
-                />
+                <SkipInfo />
               </div>
             </>
           ) : (
