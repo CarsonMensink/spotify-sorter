@@ -115,22 +115,14 @@ export function RemoveFromSourceToggle({
       : "Remove from playlist";
 
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[var(--text-secondary)] select-none">
+    <label className="inline-flex w-fit cursor-pointer items-center gap-2.5 text-sm text-[var(--text-secondary)] select-none">
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className={`rounded border-[var(--border-subtle)] bg-[var(--bg-highlight)] accent-[var(--spotify-green)] ${compact ? "h-4 w-4" : "h-5 w-5"}`}
+        className={`cursor-pointer rounded border-[var(--border-subtle)] bg-[var(--bg-highlight)] accent-[var(--spotify-green)] ${compact ? "h-4 w-4" : "h-5 w-5"}`}
       />
       <span>{label}</span>
-      {sourceType === "liked" && (
-        <span
-          className="flex h-4 w-4 items-center justify-center rounded-full border border-[var(--text-muted)] text-[10px] font-semibold text-[var(--text-muted)]"
-          title="When enabled, sorting a song also removes it from Liked Songs."
-        >
-          i
-        </span>
-      )}
     </label>
   );
 }
@@ -166,7 +158,6 @@ export function RoundActionButton({
       >
         {children}
       </button>
-      {label && <span className="text-xs text-[var(--text-secondary)]">{label}</span>}
     </div>
   );
 }
