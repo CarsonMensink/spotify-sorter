@@ -29,7 +29,14 @@ export function getSpotifyClientId(): string | null {
 }
 
 export function getRedirectUri(): string {
-  return getSpotifyRedirectUri();
+  const currentOrigin =
+    typeof window === "undefined" ? undefined : window.location.origin;
+
+  return getSpotifyRedirectUri(
+    process.env.NODE_ENV,
+    process.env.NEXT_PUBLIC_APP_URL,
+    currentOrigin,
+  );
 }
 
 /** Redirect the user to Spotify's login page (standard OAuth PKCE). */

@@ -28,7 +28,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const tokens = await exchangeCodeForTokens(code, codeVerifier, getSpotifyRedirectUri());
+    const tokens = await exchangeCodeForTokens(
+      code,
+      codeVerifier,
+      getSpotifyRedirectUri(
+        process.env.NODE_ENV,
+        process.env.NEXT_PUBLIC_APP_URL,
+        request.nextUrl.origin,
+      ),
+    );
     await setTokenCookies(tokens);
     return NextResponse.json({ ok: true });
   } catch (error) {
