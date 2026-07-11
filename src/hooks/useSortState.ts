@@ -228,44 +228,43 @@ export function useSortState() {
   const handleSkip = useCallback(async () => {
     if (!currentTrack) return;
 
-    if (sourceType === "liked") {
-      const skippedTrackId = currentTrack.id;
-
-      setSorting(true);
-      try {
-        await apiFetch("/api/spotify/sort", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "discard-liked", trackUri: currentTrack.uri }),
-        });
-
-        setSourceTracks((tracks) =>
-          removeTrackFromSourceState(tracks, skippedTrackId, 0).tracks,
-        );
-        setSourceTrackCount((count) =>
-          removeTrackFromSourceState([], skippedTrackId, count).sourceTrackCount,
-        );
-        setTrackIndex(0);
-        setIsPlaying(false);
-        setSelectedPlaylistId(null);
-        showFeedback("Removed from liked songs", "info");
-      } catch (error) {
-        showFeedback(
-          error instanceof Error ? error.message : "Failed to remove from liked songs",
-          "error",
-        );
-      } finally {
-        setSorting(false);
-      }
-      return;
-    }
-
     setSkippedTrackIds((prev) => new Set(prev).add(currentTrack.id));
     setTrackIndex((index) => index + 1);
     setIsPlaying(false);
     setSelectedPlaylistId(null);
 
-    showFeedback("Skipped — showing next track", "info");
+    showFeedback("Skipped song", "info");
+  }, [currentTrack, showFeedback]);
+
+  const handleRemoveFromLikes = useCallback(async () => {
+    if (!currentTrack || sourceType !== "liked") return;
+
+    const removedTrackId = currentTrack.id;
+
+    setSorting(true);
+    try {
+      await apiFetch("/api/spotify/sort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "discard-liked", trackUri: currentTrack.uri }),
+      });
+
+      setSourceTracks((tracks) => removeTrackFromSourceState(tracks, removedTrackId, 0).tracks);
+      setSourceTrackCount((count) =>
+        removeTrackFromSourceState([], removedTrackId, count).sourceTrackCount,
+      );
+      setTrackIndex(0);
+      setIsPlaying(false);
+      setSelectedPlaylistId(null);
+      showFeedback("Removed from liked songs", "info");
+    } catch (error) {
+      showFeedback(
+        error instanceof Error ? error.message : "Failed to remove from liked songs",
+        "error",
+      );
+    } finally {
+      setSorting(false);
+    }
   }, [currentTrack, showFeedback, sourceType]);
 
   const refreshSourceData = useCallback(async () => {
@@ -425,6 +424,7 @@ export function useSortState() {
     sorting,
     handlePlay,
     handleSkip,
+    handleRemoveFromLikes,
     handleSort,
     handleCreatePlaylist,
     handleLogout,

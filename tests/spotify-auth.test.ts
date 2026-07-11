@@ -46,6 +46,14 @@ describe("spotify-auth", () => {
     expect(getRedirectUri()).toBe("http://127.0.0.1:3000/callback");
   });
 
+  test("uses the browser origin for deployed preview redirect URIs", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://prod.example.com";
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubGlobal("window", { location: { origin: "https://preview.example.com" } });
+
+    expect(getRedirectUri()).toBe("https://preview.example.com/callback");
+  });
+
   test("consumes and removes OAuth verifier and state from session storage", () => {
     const storage = makeStorage({
       spotify_pkce_verifier: "verifier",
