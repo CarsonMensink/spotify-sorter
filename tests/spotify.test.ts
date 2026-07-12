@@ -141,6 +141,9 @@ describe("spotify mappers", () => {
       name: "Indie Rock / Road",
       nameTokens: ["indie", "rock", "road"],
       trackCount: 42,
+      ownerId: null,
+      collaborative: false,
+      relationship: "saved",
     });
     expect(playlist.emoji).toBeTruthy();
     expect(playlist.color).toMatch(/^bg-[a-z]+-500\/20$/);
@@ -349,27 +352,44 @@ describe("spotify API wrappers", () => {
   test("fetchAllPlaylists follows pagination links", async () => {
     seedValidCookies("access");
     vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ id: "current-user", display_name: "Me" }) as Response)
       .mockResolvedValueOnce(
         jsonResponse({
           total: 2,
           next: "https://api.spotify.com/v1/me/playlists?offset=50",
-          items: [{ id: "one", name: "One", tracks: { total: 1 } }],
+          items: [
+            {
+              id: "one",
+              name: "One",
+              tracks: { total: 1 },
+              owner: { id: "current-user" },
+              collaborative: false,
+            },
+          ],
         }) as Response,
       )
       .mockResolvedValueOnce(
         jsonResponse({
           total: 2,
           next: null,
-          items: [{ id: "two", name: "Two", tracks: { total: 2 } }],
+          items: [
+            {
+              id: "two",
+              name: "Two",
+              tracks: { total: 2 },
+              owner: { id: "other-user" },
+              collaborative: false,
+            },
+          ],
         }) as Response,
       );
 
     await expect(fetchAllPlaylists()).resolves.toMatchObject([
-      { id: "one" },
-      { id: "two" },
+      { id: "one", relationship: "ownedOrCollaborative" },
+      { id: "two", relationship: "saved" },
     ]);
     expect(fetch).toHaveBeenNthCalledWith(
-      2,
+      3,
       "https://api.spotify.com/v1/me/playlists?offset=50",
       expect.any(Object),
     );
@@ -377,13 +397,16 @@ describe("spotify API wrappers", () => {
 
   test("createPlaylist posts a private playlist and maps the response", async () => {
     seedValidCookies("access");
-    vi.mocked(fetch).mockResolvedValueOnce(
-      jsonResponse({ id: "new", name: "New Playlist", tracks: { total: 0 } }) as Response,
-    );
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        jsonResponse({ id: "new", name: "New Playlist", tracks: { total: 0 } }) as Response,
+      )
+      .mockResolvedValueOnce(jsonResponse({ id: "current-user", display_name: "Me" }) as Response);
 
     await expect(createPlaylist("New Playlist")).resolves.toMatchObject({
       id: "new",
       name: "New Playlist",
+      relationship: "ownedOrCollaborative",
     });
     expect(fetch).toHaveBeenCalledWith(
       "https://api.spotify.com/v1/me/playlists",
