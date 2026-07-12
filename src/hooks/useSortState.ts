@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collectArtistIds, prefetchArtistGenres } from "@/lib/genre-cache";
+import { getFilteredDestinationPlaylists, promotePlaylist } from "@/lib/playlist-list";
 import { openInSpotifyApp } from "@/lib/spotify-app";
 import { removeTrackFromSourceState } from "@/lib/sort-state.mjs";
-import type { Playlist, SortFeedback, SortSourceType, Track } from "@/lib/types";
+import type { Playlist, PlaylistFilters, SortFeedback, SortSourceType, Track } from "@/lib/types";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -33,6 +34,10 @@ export function useSortState() {
   const [sessionSorted, setSessionSorted] = useState(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [playlistFilters, setPlaylistFilters] = useState<PlaylistFilters>({
+    ownedOrCollaborative: true,
+    saved: true,
+  });
   const [feedback, setFeedback] = useState<SortFeedback | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -52,11 +57,13 @@ export function useSortState() {
 
   const filteredPlaylists = useMemo(
     () =>
-      playlists.filter((p) => {
-        if (sourceType === "playlist" && p.id === sourcePlaylistId) return false;
-        return p.name.toLowerCase().includes(searchQuery.toLowerCase());
-      }),
-    [playlists, searchQuery, sourceType, sourcePlaylistId],
+      getFilteredDestinationPlaylists(
+        playlists,
+        playlistFilters,
+        searchQuery,
+        sourceType === "playlist" ? sourcePlaylistId : null,
+      ),
+    [playlists, playlistFilters, searchQuery, sourceType, sourcePlaylistId],
   );
 
   const filteredSourcePlaylists = useMemo(
@@ -310,10 +317,13 @@ export function useSortState() {
 
         setSessionSorted((count) => count + 1);
         setPlaylists((prev) =>
-          prev.map((playlist) =>
-            playlist.id === playlistId
-              ? { ...playlist, trackCount: playlist.trackCount + 1 }
-              : playlist,
+          promotePlaylist(
+            prev.map((playlist) =>
+              playlist.id === playlistId
+                ? { ...playlist, trackCount: playlist.trackCount + 1 }
+                : playlist,
+            ),
+            playlistId,
           ),
         );
 
@@ -417,6 +427,8 @@ export function useSortState() {
     sessionSorted,
     searchQuery,
     setSearchQuery,
+    playlistFilters,
+    setPlaylistFilters,
     playlists,
     filteredPlaylists,
     feedback,

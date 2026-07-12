@@ -18,6 +18,16 @@ export interface Playlist {
   trackCount: number;
   emoji: string;
   color: string;
+  ownerId: string | null;
+  collaborative: boolean;
+  relationship: PlaylistRelationship;
+}
+
+export type PlaylistRelationship = "ownedOrCollaborative" | "saved";
+
+export interface PlaylistFilters {
+  ownedOrCollaborative: boolean;
+  saved: boolean;
 }
 
 export interface SortFeedback {

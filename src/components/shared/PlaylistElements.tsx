@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SortState } from "@/hooks/useSortState";
 import type { Playlist } from "@/lib/types";
 
@@ -99,10 +99,110 @@ interface PlaylistListProps {
   disabled?: boolean;
 }
 
+function DestinationFilters({ state }: { state: SortState }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const filters = [
+    { key: "ownedOrCollaborative" as const, label: "Contributor" },
+    { key: "saved" as const, label: "Saved" },
+  ];
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        aria-controls="playlist-filter-menu"
+        className={`flex h-full items-center gap-1.5 rounded-lg bg-[var(--bg-highlight)] px-3 py-2.5 text-sm font-medium ring-1 transition-colors hover:text-white hover:ring-[var(--spotify-green)] ${
+          isOpen || !state.playlistFilters.ownedOrCollaborative || !state.playlistFilters.saved
+            ? "text-white ring-[var(--spotify-green)]"
+            : "text-[var(--text-secondary)] ring-[var(--border-subtle)]"
+        }`}
+      >
+        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M7 12h10m-7 6h4" />
+        </svg>
+        Filters
+      </button>
+
+      {isOpen && (
+        <fieldset
+          id="playlist-filter-menu"
+          className="absolute top-full right-0 z-20 mt-2 w-52 rounded-lg bg-[var(--bg-surface)] p-2 shadow-xl ring-1 ring-[var(--border-subtle)]"
+        >
+          <legend className="sr-only">Playlist filters</legend>
+          {filters.map(({ key, label }) => (
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-highlight)] hover:text-white"
+            >
+              <input
+                type="checkbox"
+                checked={state.playlistFilters[key]}
+                onChange={(event) =>
+                  state.setPlaylistFilters((current) => ({
+                    ...current,
+                    [key]: event.target.checked,
+                  }))
+                }
+                className="h-4 w-4 accent-[var(--spotify-green)]"
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function PlaylistList({ playlists, selectedId, onSelect, disabled }: PlaylistListProps) {
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
+  const previousPositions = useRef(new Map<string, DOMRect>());
+
+  useLayoutEffect(() => {
+    const currentPositions = new Map<string, DOMRect>();
+
+    itemRefs.current.forEach((element, id) => {
+      const previousPosition = previousPositions.current.get(id);
+      const currentPosition = element.getBoundingClientRect();
+      currentPositions.set(id, currentPosition);
+
+      if (!previousPosition) return;
+      const deltaY = previousPosition.top - currentPosition.top;
+      if (deltaY === 0) return;
+
+      element.style.transition = "none";
+      element.style.transform = `translateY(${deltaY}px)`;
+      requestAnimationFrame(() => {
+        element.style.transition = "transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+        element.style.transform = "";
+      });
+    });
+
+    previousPositions.current = currentPositions;
+  }, [playlists]);
+
   if (playlists.length === 0) {
     return (
-      <p className="py-8 text-center text-sm text-[var(--text-muted)]">No playlists match your search</p>
+      <p className="py-8 text-center text-sm text-[var(--text-muted)]">No playlists match these filters</p>
     );
   }
 
@@ -111,10 +211,14 @@ function PlaylistList({ playlists, selectedId, onSelect, disabled }: PlaylistLis
       {playlists.map((playlist) => (
         <button
           key={playlist.id}
+          ref={(element) => {
+            if (element) itemRefs.current.set(playlist.id, element);
+            else itemRefs.current.delete(playlist.id);
+          }}
           type="button"
           onClick={() => onSelect(playlist.id, playlist.name)}
           disabled={disabled}
-          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-all hover:bg-[var(--bg-highlight)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 ${
+          className={`playlist-reorder flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-all hover:bg-[var(--bg-highlight)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 ${
             selectedId === playlist.id
               ? "bg-[var(--spotify-green)]/15 shadow-[inset_3px_0_0_0_var(--spotify-green)]"
               : ""
@@ -163,6 +267,7 @@ export function PlaylistPanel({ state }: { state: SortState }) {
             <span className="hidden sm:inline">New</span>
           </button>
         )}
+        <DestinationFilters state={state} />
       </div>
 
       {isCreating && (
