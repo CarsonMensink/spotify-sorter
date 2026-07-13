@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { pausePlayback, SpotifyAuthError, startPlayback } from "@/lib/spotify";
+import { pausePlayback, seekPlayback, SpotifyAuthError, startPlayback } from "@/lib/spotify";
 
 interface PlayRequestBody {
-  action: "play" | "pause";
+  action: "play" | "pause" | "seek";
+  positionMs?: number;
   trackUri?: string;
 }
 
@@ -21,8 +22,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (!body.trackUri) {
-      return NextResponse.json({ error: "trackUri is required" }, { status: 400 });
+    if (body.action === "seek") {
+      if (!Number.isInteger(body.positionMs) || (body.positionMs ?? -1) < 0) {
+        return NextResponse.json({ error: "positionMs must be a non-negative integer" }, { status: 400 });
+      }
+
+      await seekPlayback(body.positionMs as number);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action !== "play") {
+      return NextResponse.json({ error: "Invalid playback action" }, { status: 400 });
     }
 
     const result = await startPlayback(body.trackUri);

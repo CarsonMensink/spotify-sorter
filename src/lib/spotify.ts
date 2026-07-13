@@ -389,7 +389,7 @@ export async function removeTrackFromPlaylist(
 
 export type PlaybackResult = { ok: true } | { ok: false; reason: "no_device" };
 
-export async function startPlayback(trackUri: string): Promise<PlaybackResult> {
+export async function startPlayback(trackUri?: string): Promise<PlaybackResult> {
   const accessToken = await getValidAccessToken();
   if (!accessToken) {
     throw new SpotifyAuthError("Not authenticated");
@@ -401,7 +401,7 @@ export async function startPlayback(trackUri: string): Promise<PlaybackResult> {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ uris: [trackUri] }),
+    body: trackUri ? JSON.stringify({ uris: [trackUri] }) : undefined,
   });
 
   if (response.status === 401) {
@@ -443,6 +443,32 @@ export async function pausePlayback(): Promise<void> {
 
   if (response.status === 404) {
     return;
+  }
+
+  if (!response.ok && response.status !== 204) {
+    const error = await response.text();
+    throw new Error(`Spotify playback error (${response.status}): ${error}`);
+  }
+}
+
+export async function seekPlayback(positionMs: number): Promise<void> {
+  const accessToken = await getValidAccessToken();
+  if (!accessToken) {
+    throw new SpotifyAuthError("Not authenticated");
+  }
+
+  const response = await fetch(`${SPOTIFY_API}/me/player/seek?position_ms=${positionMs}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (response.status === 401) {
+    await clearTokenCookies();
+    throw new SpotifyAuthError("Session expired");
+  }
+
+  if (response.status === 404) {
+    throw new Error("No active Spotify device");
   }
 
   if (!response.ok && response.status !== 204) {

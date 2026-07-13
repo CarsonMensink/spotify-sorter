@@ -4,10 +4,13 @@ import type { SortState } from "@/hooks/useSortState";
 import { PlaylistPanel } from "@/components/shared/PlaylistElements";
 import { SourceSelector } from "@/components/shared/SourceSelector";
 import { canRemoveFromPlaylist } from "@/lib/playlist-list";
+import { isPlaybackSliderDisabled } from "@/lib/playback-position";
 import {
   AlbumArt,
+  BackButton,
   EmptyInbox,
   PlayButton,
+  PlaybackSlider,
   RemoveFromSourceToggle,
   RoundActionButton,
   SkipInfo,
@@ -36,7 +39,20 @@ export function SortLayout({ state }: { state: SortState }) {
                 <AlbumArt track={state.currentTrack!} size="md" isPlaying={state.isPlaying} />
                 <div className="flex min-w-0 flex-1 flex-col justify-center gap-5">
                   <TrackInfo track={state.currentTrack!} compact />
+                  <PlaybackSlider
+                    positionMs={state.playbackPositionMs}
+                    durationMs={state.currentTrack!.durationMs}
+                    disabled={isPlaybackSliderDisabled(
+                      state.hasStartedPlayback,
+                      state.sorting,
+                    )}
+                    onSeek={state.handleSeek}
+                  />
                   <div className="flex items-start gap-4">
+                    <BackButton
+                      onClick={state.handleBack}
+                      disabled={state.sorting || !state.canGoBack}
+                    />
                     <div className="flex min-w-16 flex-col items-center gap-2">
                       <PlayButton
                         isPlaying={state.isPlaying}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { collectArtistIds, prefetchArtistGenres } from "@/lib/genre-cache";
 import {
   canRemoveFromPlaylist,
@@ -9,7 +9,22 @@ import {
   promotePlaylist,
 } from "@/lib/playlist-list";
 import { openInSpotifyApp } from "@/lib/spotify-app";
-import { removeTrackFromSourceState } from "@/lib/sort-state.mjs";
+import {
+  clampPlaybackPosition,
+  getElapsedPlaybackPosition,
+  getPlaybackPlayRequest,
+} from "@/lib/playback-position";
+import {
+  createSourceSession,
+  getCurrentSourceTrack,
+  getSourceSessionKey,
+  goBackInSourceSession,
+  hideSourceTrack,
+  removeTrackFromSourceSession,
+  replaceSourceSessionTracks,
+  skipSourceTrack,
+  type SourceSession,
+} from "@/lib/source-session";
 import type { Playlist, PlaylistFilters, SortFeedback, SortSourceType, Track } from "@/lib/types";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -30,11 +45,16 @@ export function useSortState() {
   const [sourceType, setSourceType] = useState<SortSourceType>("liked");
   const [sourcePlaylistId, setSourcePlaylistId] = useState<string | null>(null);
   const [sourcePlaylistSearch, setSourcePlaylistSearch] = useState("");
-  const [sourceTracks, setSourceTracks] = useState<Track[]>([]);
-  const [sourceTrackCount, setSourceTrackCount] = useState(0);
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [skippedTrackIds, setSkippedTrackIds] = useState<Set<string>>(new Set());
+  const [activeSourceSession, setActiveSourceSession] = useState<SourceSession>(() =>
+    createSourceSession([], 0),
+  );
+  const sourceSessionCacheRef = useRef(new Map<string, SourceSession>());
+  const activeSourceKeyRef = useRef<string | null>("liked");
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
+  const [playbackPositionMs, setPlaybackPositionMs] = useState(0);
+  const playbackAnchorRef = useRef({ positionMs: 0, timestampMs: 0 });
+  const seekingRef = useRef(false);
   const [removeFromSource, setRemoveFromSource] = useState(true);
   const [sessionSorted, setSessionSorted] = useState(0);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -52,17 +72,17 @@ export function useSortState() {
   const [sorting, setSorting] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
 
+  const sourceTrackCount = activeSourceSession.sourceTrackCount;
+
   const sourcePlaylist = useMemo(
     () => playlists.find((p) => p.id === sourcePlaylistId) ?? null,
     [playlists, sourcePlaylistId],
   );
 
-  const availableTracks = useMemo(
-    () => sourceTracks.filter((track) => !skippedTrackIds.has(track.id)),
-    [sourceTracks, skippedTrackIds],
+  const currentTrack = useMemo(
+    () => getCurrentSourceTrack(activeSourceSession),
+    [activeSourceSession],
   );
-
-  const currentTrack = availableTracks[trackIndex % Math.max(availableTracks.length, 1)] ?? null;
 
   const filteredPlaylists = useMemo(
     () =>
@@ -88,32 +108,74 @@ export function useSortState() {
     [],
   );
 
-  const resetTrackPosition = useCallback(() => {
-    setTrackIndex(0);
-    setSkippedTrackIds(new Set());
-    setIsPlaying(false);
-    setSelectedPlaylistId(null);
+  const resetPlaybackPosition = useCallback(() => {
+    playbackAnchorRef.current = { positionMs: 0, timestampMs: 0 };
+    seekingRef.current = false;
+    setHasStartedPlayback(false);
+    setPlaybackPositionMs(0);
   }, []);
+
+  const resetTrackUi = useCallback(() => {
+    setIsPlaying(false);
+    resetPlaybackPosition();
+    setSelectedPlaylistId(null);
+  }, [resetPlaybackPosition]);
+
+  const persistActiveSourceSession = useCallback(() => {
+    const sourceKey = activeSourceKeyRef.current;
+    if (sourceKey) {
+      sourceSessionCacheRef.current.set(sourceKey, activeSourceSession);
+    }
+  }, [activeSourceSession]);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack) return;
+
+    const updatePosition = () => {
+      if (seekingRef.current) return;
+
+      const nextPosition = getElapsedPlaybackPosition(
+        playbackAnchorRef.current.positionMs,
+        playbackAnchorRef.current.timestampMs,
+        Date.now(),
+        currentTrack.durationMs,
+      );
+      setPlaybackPositionMs(nextPosition);
+
+      if (nextPosition >= currentTrack.durationMs) {
+        setIsPlaying(false);
+      }
+    };
+
+    updatePosition();
+    const intervalId = window.setInterval(updatePosition, 250);
+    return () => window.clearInterval(intervalId);
+  }, [currentTrack, isPlaying]);
 
   const loadLikedSource = useCallback(async () => {
     const data = await apiFetch<{ tracks: Track[]; total: number }>("/api/spotify/liked");
-    setSourceTracks(data.tracks);
-    setSourceTrackCount(data.total);
-    resetTrackPosition();
+    const sourceSession = createSourceSession(data.tracks, data.total);
+    sourceSessionCacheRef.current.set("liked", sourceSession);
+    activeSourceKeyRef.current = "liked";
+    setActiveSourceSession(sourceSession);
+    resetTrackUi();
     void prefetchArtistGenres(collectArtistIds(data.tracks));
-  }, [resetTrackPosition]);
+  }, [resetTrackUi]);
 
   const loadPlaylistSource = useCallback(
     async (playlistId: string) => {
       const data = await apiFetch<{ tracks: Track[]; total: number }>(
         `/api/spotify/playlist-tracks?playlistId=${encodeURIComponent(playlistId)}`,
       );
-      setSourceTracks(data.tracks);
-      setSourceTrackCount(data.total);
-      resetTrackPosition();
+      const sourceSession = createSourceSession(data.tracks, data.total);
+      const sourceKey = getSourceSessionKey("playlist", playlistId)!;
+      sourceSessionCacheRef.current.set(sourceKey, sourceSession);
+      activeSourceKeyRef.current = sourceKey;
+      setActiveSourceSession(sourceSession);
+      resetTrackUi();
       void prefetchArtistGenres(collectArtistIds(data.tracks));
     },
-    [resetTrackPosition],
+    [resetTrackUi],
   );
 
   const loadPlaylists = useCallback(async () => {
@@ -151,11 +213,22 @@ export function useSortState() {
 
   const handleSourceTypeChange = useCallback(
     async (type: SortSourceType) => {
+      if (type === "liked" && sourceType === "liked") return;
+
+      persistActiveSourceSession();
       setSourceType(type);
       setSourcePlaylistId(null);
       setSourcePlaylistSearch("");
 
       if (type === "liked") {
+        activeSourceKeyRef.current = "liked";
+        const cachedSession = sourceSessionCacheRef.current.get("liked");
+        if (cachedSession) {
+          setActiveSourceSession(cachedSession);
+          resetTrackUi();
+          return;
+        }
+
         try {
           await loadLikedSource();
         } catch (error) {
@@ -165,12 +238,18 @@ export function useSortState() {
           );
         }
       } else {
-        setSourceTracks([]);
-        setSourceTrackCount(0);
-        resetTrackPosition();
+        activeSourceKeyRef.current = null;
+        setActiveSourceSession(createSourceSession([], 0));
+        resetTrackUi();
       }
     },
-    [loadLikedSource, resetTrackPosition, showFeedback],
+    [
+      loadLikedSource,
+      persistActiveSourceSession,
+      resetTrackUi,
+      showFeedback,
+      sourceType,
+    ],
   );
 
   const handleSourcePlaylistSelect = useCallback(
@@ -179,9 +258,19 @@ export function useSortState() {
       if (!playlist) return;
 
       try {
+        persistActiveSourceSession();
+        const sourceKey = getSourceSessionKey("playlist", playlistId)!;
         setSourcePlaylistId(playlistId);
         setSourcePlaylistSearch("");
-        await loadPlaylistSource(playlistId);
+        activeSourceKeyRef.current = sourceKey;
+
+        const cachedSession = sourceSessionCacheRef.current.get(sourceKey);
+        if (cachedSession) {
+          setActiveSourceSession(cachedSession);
+          resetTrackUi();
+        } else {
+          await loadPlaylistSource(playlistId);
+        }
         showFeedback(`Sorting from "${playlist.name}"`, "info");
       } catch (error) {
         showFeedback(
@@ -190,13 +279,21 @@ export function useSortState() {
         );
       }
     },
-    [playlists, loadPlaylistSource, showFeedback],
+    [playlists, loadPlaylistSource, persistActiveSourceSession, resetTrackUi, showFeedback],
   );
 
   const handlePlay = useCallback(async () => {
     if (!currentTrack) return;
 
     if (isPlaying) {
+      const pausedPosition = getElapsedPlaybackPosition(
+        playbackAnchorRef.current.positionMs,
+        playbackAnchorRef.current.timestampMs,
+        Date.now(),
+        currentTrack.durationMs,
+      );
+      playbackAnchorRef.current = { positionMs: pausedPosition, timestampMs: Date.now() };
+      setPlaybackPositionMs(pausedPosition);
       try {
         await apiFetch("/api/spotify/play", {
           method: "POST",
@@ -210,14 +307,19 @@ export function useSortState() {
       return;
     }
 
+    const canResume = hasStartedPlayback;
     try {
       const result = await apiFetch<{ ok: boolean; reason?: string }>("/api/spotify/play", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "play", trackUri: currentTrack.uri }),
+        body: JSON.stringify(getPlaybackPlayRequest(currentTrack.uri, canResume)),
       });
 
       if (result.ok) {
+        const nextPosition = canResume ? playbackPositionMs : 0;
+        playbackAnchorRef.current = { positionMs: nextPosition, timestampMs: Date.now() };
+        setPlaybackPositionMs(nextPosition);
+        setHasStartedPlayback(true);
         setIsPlaying(true);
         showFeedback("Playing in Spotify", "info");
         return;
@@ -225,7 +327,8 @@ export function useSortState() {
 
       if (result.reason === "no_device") {
         openInSpotifyApp(currentTrack.id);
-        setIsPlaying(true);
+        setIsPlaying(false);
+        resetPlaybackPosition();
         showFeedback("Opened in Spotify app — start playback there", "info");
         return;
       }
@@ -234,20 +337,70 @@ export function useSortState() {
     }
 
     openInSpotifyApp(currentTrack.id);
-    setIsPlaying(true);
+    setIsPlaying(false);
+    resetPlaybackPosition();
     showFeedback("Opened in Spotify app", "info");
-  }, [currentTrack, isPlaying, showFeedback]);
+  }, [
+    currentTrack,
+    hasStartedPlayback,
+    isPlaying,
+    playbackPositionMs,
+    resetPlaybackPosition,
+    showFeedback,
+  ]);
+
+  const handleSeek = useCallback(
+    async (positionMs: number) => {
+      if (!currentTrack || !hasStartedPlayback || seekingRef.current) return;
+
+      const nextPosition = clampPlaybackPosition(positionMs, currentTrack.durationMs);
+      seekingRef.current = true;
+      setPlaybackPositionMs(nextPosition);
+
+      try {
+        await apiFetch("/api/spotify/play", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "seek", positionMs: nextPosition }),
+        });
+        playbackAnchorRef.current = { positionMs: nextPosition, timestampMs: Date.now() };
+      } catch (error) {
+        setPlaybackPositionMs(
+          getElapsedPlaybackPosition(
+            playbackAnchorRef.current.positionMs,
+            playbackAnchorRef.current.timestampMs,
+            Date.now(),
+            currentTrack.durationMs,
+          ),
+        );
+        showFeedback(error instanceof Error ? error.message : "Failed to seek playback", "error");
+      } finally {
+        seekingRef.current = false;
+      }
+    },
+    [currentTrack, hasStartedPlayback, showFeedback],
+  );
 
   const handleSkip = useCallback(async () => {
     if (!currentTrack) return;
 
-    setSkippedTrackIds((prev) => new Set(prev).add(currentTrack.id));
-    setTrackIndex((index) => index + 1);
+    setActiveSourceSession((session) => skipSourceTrack(session, currentTrack.id));
     setIsPlaying(false);
+    resetPlaybackPosition();
     setSelectedPlaylistId(null);
 
     showFeedback("Skipped song", "info");
-  }, [currentTrack, showFeedback]);
+  }, [currentTrack, resetPlaybackPosition, showFeedback]);
+
+  const handleBack = useCallback(() => {
+    if (activeSourceSession.skipHistory.length === 0) return;
+
+    setActiveSourceSession(goBackInSourceSession);
+    setIsPlaying(false);
+    resetPlaybackPosition();
+    setSelectedPlaylistId(null);
+    showFeedback("Returned to previous song", "info");
+  }, [activeSourceSession.skipHistory.length, resetPlaybackPosition, showFeedback]);
 
   const handleRemoveFromSource = useCallback(async () => {
     if (!currentTrack || sorting) return;
@@ -278,12 +431,11 @@ export function useSortState() {
         ),
       });
 
-      setSourceTracks((tracks) => removeTrackFromSourceState(tracks, removedTrackId, 0).tracks);
-      setSourceTrackCount((count) =>
-        removeTrackFromSourceState([], removedTrackId, count).sourceTrackCount,
+      setActiveSourceSession((session) =>
+        removeTrackFromSourceSession(session, removedTrackId),
       );
-      setTrackIndex(0);
       setIsPlaying(false);
+      resetPlaybackPosition();
       setSelectedPlaylistId(null);
       if (!isLikedSource && sourcePlaylistId) {
         setPlaylists((playlists) =>
@@ -310,22 +462,50 @@ export function useSortState() {
     } finally {
       setSorting(false);
     }
-  }, [currentTrack, sorting, sourceType, sourcePlaylistId, sourcePlaylist, showFeedback]);
+  }, [
+    currentTrack,
+    sorting,
+    sourceType,
+    sourcePlaylistId,
+    sourcePlaylist,
+    resetPlaybackPosition,
+    showFeedback,
+  ]);
 
   const refreshSourceData = useCallback(async () => {
+    const sourceKey = getSourceSessionKey(sourceType, sourcePlaylistId);
+    if (!sourceKey) return;
+
+    let data: { tracks: Track[]; total: number };
     if (sourceType === "liked") {
-      const data = await apiFetch<{ tracks: Track[]; total: number }>("/api/spotify/liked");
-      setSourceTracks(data.tracks);
-      setSourceTrackCount(data.total);
+      data = await apiFetch<{ tracks: Track[]; total: number }>("/api/spotify/liked");
+    } else if (sourcePlaylistId) {
+      data = await apiFetch<{ tracks: Track[]; total: number }>(
+        `/api/spotify/playlist-tracks?playlistId=${encodeURIComponent(sourcePlaylistId)}`,
+      );
+    } else {
       return;
     }
 
-    if (sourcePlaylistId) {
-      const data = await apiFetch<{ tracks: Track[]; total: number }>(
-        `/api/spotify/playlist-tracks?playlistId=${encodeURIComponent(sourcePlaylistId)}`,
+    if (activeSourceKeyRef.current === sourceKey) {
+      setActiveSourceSession((session) => {
+        const refreshedSession = replaceSourceSessionTracks(
+          session,
+          data.tracks,
+          data.total,
+        );
+        sourceSessionCacheRef.current.set(sourceKey, refreshedSession);
+        return refreshedSession;
+      });
+      return;
+    }
+
+    const cachedSession = sourceSessionCacheRef.current.get(sourceKey);
+    if (cachedSession) {
+      sourceSessionCacheRef.current.set(
+        sourceKey,
+        replaceSourceSessionTracks(cachedSession, data.tracks, data.total),
       );
-      setSourceTracks(data.tracks);
-      setSourceTrackCount(data.total);
     }
   }, [sourceType, sourcePlaylistId]);
 
@@ -366,11 +546,8 @@ export function useSortState() {
         );
 
         if (removeFromSource) {
-          setSourceTracks((tracks) =>
-            removeTrackFromSourceState(tracks, sortedTrackId, 0).tracks,
-          );
-          setSourceTrackCount((count) =>
-            removeTrackFromSourceState([], sortedTrackId, count).sourceTrackCount,
+          setActiveSourceSession((session) =>
+            removeTrackFromSourceSession(session, sortedTrackId),
           );
           if (sourceType === "playlist" && sourcePlaylistId) {
             setPlaylists((prev) =>
@@ -382,11 +559,11 @@ export function useSortState() {
             );
           }
         } else {
-          setSkippedTrackIds((prev) => new Set(prev).add(sortedTrackId));
-          setTrackIndex((index) => index + 1);
+          setActiveSourceSession((session) => hideSourceTrack(session, sortedTrackId));
         }
 
         setIsPlaying(false);
+        resetPlaybackPosition();
         setSelectedPlaylistId(null);
         showFeedback(`Sorted into "${playlistName}"`);
 
@@ -410,6 +587,7 @@ export function useSortState() {
       sourcePlaylistId,
       showFeedback,
       refreshSourceData,
+      resetPlaybackPosition,
     ],
   );
 
@@ -459,7 +637,10 @@ export function useSortState() {
     handleSourceTypeChange,
     handleSourcePlaylistSelect,
     currentTrack,
+    canGoBack: activeSourceSession.skipHistory.length > 0,
     isPlaying,
+    hasStartedPlayback,
+    playbackPositionMs,
     removeFromSource,
     setRemoveFromSource,
     sessionSorted,
@@ -475,6 +656,8 @@ export function useSortState() {
     selectedPlaylistId,
     sorting,
     handlePlay,
+    handleSeek,
+    handleBack,
     handleSkip,
     handleRemoveFromSource,
     handleSort,
