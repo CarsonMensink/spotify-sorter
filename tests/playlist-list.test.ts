@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { getFilteredDestinationPlaylists, promotePlaylist } from "@/lib/playlist-list";
+import {
+  canRemoveFromPlaylist,
+  getFilteredDestinationPlaylists,
+  getFilteredPlaylists,
+  promotePlaylist,
+} from "@/lib/playlist-list";
 import type { Playlist } from "@/lib/types";
 
 const playlists: Playlist[] = [
@@ -57,6 +62,23 @@ describe("destination playlist list", () => {
         null,
       ),
     ).toEqual([]);
+  });
+
+  test("uses the same relationship and search filters for source playlists", () => {
+    expect(
+      getFilteredPlaylists(
+        playlists,
+        { ownedOrCollaborative: false, saved: true },
+        "finds",
+      ).map((playlist) => playlist.id),
+    ).toEqual(["saved"]);
+  });
+
+  test("only allows removal from owned or collaborative playlists", () => {
+    expect(canRemoveFromPlaylist(playlists[0])).toBe(true);
+    expect(canRemoveFromPlaylist(playlists[1])).toBe(true);
+    expect(canRemoveFromPlaylist(playlists[2])).toBe(false);
+    expect(canRemoveFromPlaylist(null)).toBe(false);
   });
 
   test("promotes a sorted playlist while preserving the other order", () => {

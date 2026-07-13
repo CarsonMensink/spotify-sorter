@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collectArtistIds, prefetchArtistGenres } from "@/lib/genre-cache";
-import { getFilteredDestinationPlaylists, promotePlaylist } from "@/lib/playlist-list";
+import {
+  canRemoveFromPlaylist,
+  getFilteredDestinationPlaylists,
+  getFilteredPlaylists,
+  promotePlaylist,
+} from "@/lib/playlist-list";
 import { openInSpotifyApp } from "@/lib/spotify-app";
 import { removeTrackFromSourceState } from "@/lib/sort-state.mjs";
 import type { Playlist, PlaylistFilters, SortFeedback, SortSourceType, Track } from "@/lib/types";
@@ -38,6 +43,10 @@ export function useSortState() {
     ownedOrCollaborative: true,
     saved: true,
   });
+  const [sourcePlaylistFilters, setSourcePlaylistFilters] = useState<PlaylistFilters>({
+    ownedOrCollaborative: true,
+    saved: true,
+  });
   const [feedback, setFeedback] = useState<SortFeedback | null>(null);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -67,11 +76,8 @@ export function useSortState() {
   );
 
   const filteredSourcePlaylists = useMemo(
-    () =>
-      playlists.filter((p) =>
-        p.name.toLowerCase().includes(sourcePlaylistSearch.toLowerCase()),
-      ),
-    [playlists, sourcePlaylistSearch],
+    () => getFilteredPlaylists(playlists, sourcePlaylistFilters, sourcePlaylistSearch),
+    [playlists, sourcePlaylistFilters, sourcePlaylistSearch],
   );
 
   const showFeedback = useCallback(
@@ -243,17 +249,33 @@ export function useSortState() {
     showFeedback("Skipped song", "info");
   }, [currentTrack, showFeedback]);
 
-  const handleRemoveFromLikes = useCallback(async () => {
-    if (!currentTrack || sourceType !== "liked") return;
+  const handleRemoveFromSource = useCallback(async () => {
+    if (!currentTrack || sorting) return;
+
+    if (
+      sourceType === "playlist" &&
+      (!sourcePlaylistId || !canRemoveFromPlaylist(sourcePlaylist))
+    ) {
+      return;
+    }
 
     const removedTrackId = currentTrack.id;
+    const isLikedSource = sourceType === "liked";
 
     setSorting(true);
     try {
       await apiFetch("/api/spotify/sort", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "discard-liked", trackUri: currentTrack.uri }),
+        body: JSON.stringify(
+          isLikedSource
+            ? { action: "discard-liked", trackUri: currentTrack.uri }
+            : {
+                action: "discard-playlist",
+                sourcePlaylistId,
+                trackUri: currentTrack.uri,
+              },
+        ),
       });
 
       setSourceTracks((tracks) => removeTrackFromSourceState(tracks, removedTrackId, 0).tracks);
@@ -263,16 +285,32 @@ export function useSortState() {
       setTrackIndex(0);
       setIsPlaying(false);
       setSelectedPlaylistId(null);
-      showFeedback("Removed from liked songs", "info");
+      if (!isLikedSource && sourcePlaylistId) {
+        setPlaylists((playlists) =>
+          playlists.map((playlist) =>
+            playlist.id === sourcePlaylistId
+              ? { ...playlist, trackCount: Math.max(0, playlist.trackCount - 1) }
+              : playlist,
+          ),
+        );
+      }
+      showFeedback(
+        isLikedSource ? "Removed from liked songs" : "Removed from this playlist",
+        "info",
+      );
     } catch (error) {
       showFeedback(
-        error instanceof Error ? error.message : "Failed to remove from liked songs",
+        error instanceof Error
+          ? error.message
+          : isLikedSource
+            ? "Failed to remove from liked songs"
+            : "Failed to remove from this playlist",
         "error",
       );
     } finally {
       setSorting(false);
     }
-  }, [currentTrack, showFeedback, sourceType]);
+  }, [currentTrack, sorting, sourceType, sourcePlaylistId, sourcePlaylist, showFeedback]);
 
   const refreshSourceData = useCallback(async () => {
     if (sourceType === "liked") {
@@ -429,6 +467,8 @@ export function useSortState() {
     setSearchQuery,
     playlistFilters,
     setPlaylistFilters,
+    sourcePlaylistFilters,
+    setSourcePlaylistFilters,
     playlists,
     filteredPlaylists,
     feedback,
@@ -436,7 +476,7 @@ export function useSortState() {
     sorting,
     handlePlay,
     handleSkip,
-    handleRemoveFromLikes,
+    handleRemoveFromSource,
     handleSort,
     handleCreatePlaylist,
     handleLogout,

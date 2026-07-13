@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SortState } from "@/hooks/useSortState";
-import type { Playlist } from "@/lib/types";
+import type { Playlist, PlaylistFilters } from "@/lib/types";
 
 interface PlaylistSearchProps {
   value: string;
@@ -99,10 +99,18 @@ interface PlaylistListProps {
   disabled?: boolean;
 }
 
-function DestinationFilters({ state }: { state: SortState }) {
+export function PlaylistFilterMenu({
+  filters,
+  setFilters,
+  menuId,
+}: {
+  filters: PlaylistFilters;
+  setFilters: React.Dispatch<React.SetStateAction<PlaylistFilters>>;
+  menuId: string;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const filters = [
+  const filterOptions = [
     { key: "ownedOrCollaborative" as const, label: "Contributor" },
     { key: "saved" as const, label: "Saved" },
   ];
@@ -129,9 +137,9 @@ function DestinationFilters({ state }: { state: SortState }) {
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         aria-expanded={isOpen}
-        aria-controls="playlist-filter-menu"
+        aria-controls={menuId}
         className={`flex h-full items-center gap-1.5 rounded-lg bg-[var(--bg-highlight)] px-3 py-2.5 text-sm font-medium ring-1 transition-colors hover:text-white hover:ring-[var(--spotify-green)] ${
-          isOpen || !state.playlistFilters.ownedOrCollaborative || !state.playlistFilters.saved
+          isOpen || !filters.ownedOrCollaborative || !filters.saved
             ? "text-white ring-[var(--spotify-green)]"
             : "text-[var(--text-secondary)] ring-[var(--border-subtle)]"
         }`}
@@ -144,20 +152,20 @@ function DestinationFilters({ state }: { state: SortState }) {
 
       {isOpen && (
         <fieldset
-          id="playlist-filter-menu"
+          id={menuId}
           className="absolute top-full right-0 z-20 mt-2 w-52 rounded-lg bg-[var(--bg-surface)] p-2 shadow-xl ring-1 ring-[var(--border-subtle)]"
         >
           <legend className="sr-only">Playlist filters</legend>
-          {filters.map(({ key, label }) => (
+          {filterOptions.map(({ key, label }) => (
             <label
               key={key}
               className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-highlight)] hover:text-white"
             >
               <input
                 type="checkbox"
-                checked={state.playlistFilters[key]}
+                checked={filters[key]}
                 onChange={(event) =>
-                  state.setPlaylistFilters((current) => ({
+                  setFilters((current) => ({
                     ...current,
                     [key]: event.target.checked,
                   }))
@@ -267,7 +275,11 @@ export function PlaylistPanel({ state }: { state: SortState }) {
             <span className="hidden sm:inline">New</span>
           </button>
         )}
-        <DestinationFilters state={state} />
+        <PlaylistFilterMenu
+          filters={state.playlistFilters}
+          setFilters={state.setPlaylistFilters}
+          menuId="destination-playlist-filter-menu"
+        />
       </div>
 
       {isCreating && (

@@ -3,6 +3,7 @@
 import type { SortState } from "@/hooks/useSortState";
 import { PlaylistPanel } from "@/components/shared/PlaylistElements";
 import { SourceSelector } from "@/components/shared/SourceSelector";
+import { canRemoveFromPlaylist } from "@/lib/playlist-list";
 import {
   AlbumArt,
   EmptyInbox,
@@ -20,6 +21,8 @@ export function SortLayout({ state }: { state: SortState }) {
     (state.sourceType === "playlist" && state.sourcePlaylistId !== null);
 
   const hasTracks = state.currentTrack !== null;
+  const canRemoveFromSource =
+    state.sourceType === "liked" || canRemoveFromPlaylist(state.sourcePlaylist);
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch lg:gap-8">
@@ -44,9 +47,13 @@ export function SortLayout({ state }: { state: SortState }) {
                     </div>
                     <SkipButton onClick={state.handleSkip} disabled={state.sorting} />
                     <RoundActionButton
-                      onClick={state.handleRemoveFromLikes}
-                      disabled={state.sorting || state.sourceType !== "liked"}
-                      label="Remove"
+                      onClick={state.handleRemoveFromSource}
+                      disabled={state.sorting || !canRemoveFromSource}
+                      label={
+                        state.sourceType === "liked"
+                          ? "Remove from Likes"
+                          : "Remove from this playlist"
+                      }
                       variant="danger"
                     >
                       <svg

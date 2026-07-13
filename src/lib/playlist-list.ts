@@ -1,15 +1,19 @@
 import type { Playlist, PlaylistFilters } from "@/lib/types";
 
-export function getFilteredDestinationPlaylists(
+export function canRemoveFromPlaylist(playlist: Playlist | null): boolean {
+  return playlist?.relationship === "ownedOrCollaborative";
+}
+
+export function getFilteredPlaylists(
   playlists: Playlist[],
   filters: PlaylistFilters,
   searchQuery: string,
-  sourcePlaylistId: string | null,
+  excludedPlaylistId: string | null = null,
 ): Playlist[] {
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   return playlists.filter((playlist) => {
-    if (playlist.id === sourcePlaylistId) return false;
+    if (playlist.id === excludedPlaylistId) return false;
     if (
       playlist.relationship === "ownedOrCollaborative" &&
       !filters.ownedOrCollaborative
@@ -20,6 +24,15 @@ export function getFilteredDestinationPlaylists(
 
     return playlist.name.toLowerCase().includes(normalizedQuery);
   });
+}
+
+export function getFilteredDestinationPlaylists(
+  playlists: Playlist[],
+  filters: PlaylistFilters,
+  searchQuery: string,
+  sourcePlaylistId: string | null,
+): Playlist[] {
+  return getFilteredPlaylists(playlists, filters, searchQuery, sourcePlaylistId);
 }
 
 export function promotePlaylist(playlists: Playlist[], playlistId: string): Playlist[] {
