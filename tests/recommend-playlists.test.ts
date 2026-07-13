@@ -10,6 +10,9 @@ function playlist(id: string, name: string, nameTokens: string[] = []): Playlist
     trackCount: 0,
     emoji: "x",
     color: "bg-blue-500/20",
+    ownerId: "user",
+    collaborative: false,
+    relationship: "ownedOrCollaborative",
   };
 }
 

@@ -55,6 +55,8 @@ interface SpotifyPlaylistItem {
   id: string;
   name: string;
   tracks: { total: number };
+  owner?: { id: string };
+  collaborative?: boolean;
 }
 
 interface SpotifyPaging<T> {
@@ -267,8 +269,13 @@ export function mapSpotifyTrack(item: SpotifySavedTrack, index = 0): Track | nul
   };
 }
 
-export function mapSpotifyPlaylist(playlist: SpotifyPlaylistItem): Playlist {
+export function mapSpotifyPlaylist(
+  playlist: SpotifyPlaylistItem,
+  currentUserId?: string,
+): Playlist {
   const style = getPlaylistStyle(playlist.id);
+  const ownerId = playlist.owner?.id ?? null;
+  const collaborative = playlist.collaborative ?? false;
   return {
     id: playlist.id,
     name: playlist.name,
@@ -276,6 +283,12 @@ export function mapSpotifyPlaylist(playlist: SpotifyPlaylistItem): Playlist {
     trackCount: playlist.tracks.total,
     emoji: style.emoji,
     color: style.color,
+    ownerId,
+    collaborative,
+    relationship:
+      collaborative || (currentUserId !== undefined && ownerId === currentUserId)
+        ? "ownedOrCollaborative"
+        : "saved",
   };
 }
 
@@ -315,12 +328,13 @@ export async function fetchPlaylistTracks(
 }
 
 export async function fetchAllPlaylists(): Promise<Playlist[]> {
+  const currentUser = await fetchCurrentUser();
   const playlists: Playlist[] = [];
   let url: string | null = "/me/playlists?limit=50";
 
   while (url) {
     const data: SpotifyPaging<SpotifyPlaylistItem> = await spotifyFetch(url);
-    playlists.push(...data.items.map(mapSpotifyPlaylist));
+    playlists.push(...data.items.map((playlist) => mapSpotifyPlaylist(playlist, currentUser.id)));
     url = data.next ? data.next.replace(SPOTIFY_API, "") : null;
   }
 
@@ -332,16 +346,22 @@ export async function fetchCurrentUser(): Promise<SpotifyUser> {
 }
 
 export async function createPlaylist(name: string): Promise<Playlist> {
-  const playlist = await spotifyFetch<SpotifyPlaylistItem>("/me/playlists", {
+  const [playlist, currentUser] = await Promise.all([
+    spotifyFetch<SpotifyPlaylistItem>("/me/playlists", {
     method: "POST",
     body: JSON.stringify({
       name,
       public: false,
       collaborative: false,
     }),
-  });
+    }),
+    fetchCurrentUser(),
+  ]);
 
-  return mapSpotifyPlaylist(playlist);
+  return mapSpotifyPlaylist(
+    { ...playlist, owner: playlist.owner ?? { id: currentUser.id } },
+    currentUser.id,
+  );
 }
 
 export async function addTrackToPlaylist(playlistId: string, trackUri: string): Promise<void> {
