@@ -12,6 +12,8 @@ import { openInSpotifyApp } from "@/lib/spotify-app";
 import {
   clampPlaybackPosition,
   getElapsedPlaybackPosition,
+  getOptimisticPlaybackPause,
+  getOptimisticPlaybackStart,
   getPlaybackPlayRequest,
 } from "@/lib/playback-position";
 import {
@@ -54,6 +56,8 @@ export function useSortState() {
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
   const [playbackPositionMs, setPlaybackPositionMs] = useState(0);
   const playbackAnchorRef = useRef({ positionMs: 0, timestampMs: 0 });
+  // Ignore late Spotify responses so rapid play/pause clicks keep the latest local intent.
+  const playbackRequestIdRef = useRef(0);
   const seekingRef = useRef(false);
   const [removeFromSource, setRemoveFromSource] = useState(true);
   const [sessionSorted, setSessionSorted] = useState(0);
@@ -109,6 +113,7 @@ export function useSortState() {
   );
 
   const resetPlaybackPosition = useCallback(() => {
+    playbackRequestIdRef.current += 1;
     playbackAnchorRef.current = { positionMs: 0, timestampMs: 0 };
     seekingRef.current = false;
     setHasStartedPlayback(false);
@@ -286,28 +291,36 @@ export function useSortState() {
     if (!currentTrack) return;
 
     if (isPlaying) {
-      const pausedPosition = getElapsedPlaybackPosition(
+      playbackRequestIdRef.current += 1;
+      const pauseState = getOptimisticPlaybackPause(
         playbackAnchorRef.current.positionMs,
         playbackAnchorRef.current.timestampMs,
         Date.now(),
         currentTrack.durationMs,
       );
-      playbackAnchorRef.current = { positionMs: pausedPosition, timestampMs: Date.now() };
-      setPlaybackPositionMs(pausedPosition);
+      playbackAnchorRef.current = pauseState;
+      setPlaybackPositionMs(pauseState.positionMs);
+      setIsPlaying(false);
       try {
         await apiFetch("/api/spotify/play", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "pause" }),
         });
-        setIsPlaying(false);
       } catch {
-        setIsPlaying(false);
+        // Keep the local pause state; the next play attempt can synchronize with Spotify again.
       }
       return;
     }
 
     const canResume = hasStartedPlayback;
+    const requestId = ++playbackRequestIdRef.current;
+    const startState = getOptimisticPlaybackStart(canResume, playbackPositionMs, Date.now());
+    playbackAnchorRef.current = startState;
+    setPlaybackPositionMs(startState.positionMs);
+    setHasStartedPlayback(true);
+    setIsPlaying(true);
+
     try {
       const result = await apiFetch<{ ok: boolean; reason?: string }>("/api/spotify/play", {
         method: "POST",
@@ -315,12 +328,9 @@ export function useSortState() {
         body: JSON.stringify(getPlaybackPlayRequest(currentTrack.uri, canResume)),
       });
 
+      if (requestId !== playbackRequestIdRef.current) return;
+
       if (result.ok) {
-        const nextPosition = canResume ? playbackPositionMs : 0;
-        playbackAnchorRef.current = { positionMs: nextPosition, timestampMs: Date.now() };
-        setPlaybackPositionMs(nextPosition);
-        setHasStartedPlayback(true);
-        setIsPlaying(true);
         showFeedback("Playing in Spotify", "info");
         return;
       }
@@ -335,6 +345,8 @@ export function useSortState() {
     } catch {
       // Fall through to app URI below.
     }
+
+    if (requestId !== playbackRequestIdRef.current) return;
 
     openInSpotifyApp(currentTrack.id);
     setIsPlaying(false);

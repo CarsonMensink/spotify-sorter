@@ -284,33 +284,6 @@ export function SkipButton({ onClick, disabled }: SkipButtonProps) {
   );
 }
 
-export function SkipInfo() {
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-secondary)]">
-      <svg
-        className="mt-0.5 h-5 w-5 shrink-0 text-[var(--spotify-green)]"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 3.5a6.5 6.5 0 0 0-3.72 11.83c.45.31.72.82.72 1.37V18h6v-1.3c0-.55.27-1.06.72-1.37A6.5 6.5 0 0 0 12 3.5Z"
-        />
-        <path strokeLinecap="round" strokeWidth={2} d="M9.5 21h5" />
-      </svg>
-      <p>
-        Skipped songs won&apos;t be sorted right now.
-        <br />
-        You can revisit them later.
-      </p>
-    </div>
-  );
-}
-
 export function EmptyInbox() {
   return (
     <div className="flex flex-col items-center gap-3 py-12 text-center">
@@ -339,12 +312,9 @@ export function TrackGenreSection({
   const hasGenres = genres.length > 0;
   const hasRecommendations = recommendedPlaylists.length > 0;
 
-  if (!loading && !hasGenres && !hasRecommendations) {
-    return null;
-  }
-
+  // Give the sorter useful context so playlist choice is based on the song, not guesswork.
   return (
-    <div className="flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-4">
+    <div className="flex flex-col gap-4">
       <div>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           Genre

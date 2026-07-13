@@ -1,6 +1,7 @@
 "use client";
 
 import type { SortState } from "@/hooks/useSortState";
+import { useTrackDetails } from "@/hooks/useTrackDetails";
 import { PlaylistPanel } from "@/components/shared/PlaylistElements";
 import { SourceSelector } from "@/components/shared/SourceSelector";
 import { canRemoveFromPlaylist } from "@/lib/playlist-list";
@@ -13,8 +14,8 @@ import {
   PlaybackSlider,
   RemoveFromSourceToggle,
   RoundActionButton,
-  SkipInfo,
   SkipButton,
+  TrackGenreSection,
   TrackInfo,
 } from "@/components/shared/TrackElements";
 
@@ -26,6 +27,12 @@ export function SortLayout({ state }: { state: SortState }) {
   const hasTracks = state.currentTrack !== null;
   const canRemoveFromSource =
     state.sourceType === "liked" || canRemoveFromPlaylist(state.sourcePlaylist);
+  // Show the track's Spotify genres and likely destinations while the user decides where it belongs.
+  const trackDetails = useTrackDetails(
+    state.currentTrack,
+    state.playlists,
+    state.sourcePlaylistId ? [state.sourcePlaylistId] : [],
+  );
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch lg:gap-8">
@@ -101,7 +108,13 @@ export function SortLayout({ state }: { state: SortState }) {
                   onChange={state.setRemoveFromSource}
                   sourceType={state.sourceType}
                 />
-                <SkipInfo />
+                <TrackGenreSection
+                  genres={trackDetails.genres}
+                  recommendedPlaylists={trackDetails.recommendedPlaylists}
+                  loading={trackDetails.loading}
+                  onSelectPlaylist={state.handleSort}
+                  disabled={state.sorting}
+                />
               </div>
             </>
           ) : (

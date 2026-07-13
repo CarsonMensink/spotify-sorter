@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { ProgressBar, Toast } from "@/components/shared/Chrome";
+import { ProgressBar } from "@/components/shared/Chrome";
 import { SortLayout } from "@/components/SortLayout";
 import { useSortState } from "@/hooks/useSortState";
 
@@ -70,8 +70,6 @@ export function SortScreen() {
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8">
         <SortLayout state={state} />
       </main>
-
-      <Toast feedback={state.feedback} />
     </div>
   );
 }

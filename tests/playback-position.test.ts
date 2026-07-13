@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   clampPlaybackPosition,
   getElapsedPlaybackPosition,
+  getOptimisticPlaybackPause,
+  getOptimisticPlaybackStart,
   getPlaybackPlayRequest,
   isPlaybackSliderDisabled,
   isPlaybackSliderCommitKey,
@@ -18,6 +20,24 @@ describe("playback position", () => {
   test("advances from an anchor without exceeding the track duration", () => {
     expect(getElapsedPlaybackPosition(30_000, 1_000, 3_500, 120_000)).toBe(32_500);
     expect(getElapsedPlaybackPosition(119_500, 1_000, 3_500, 120_000)).toBe(120_000);
+  });
+
+  test("creates an immediate play state for new and resumed playback", () => {
+    expect(getOptimisticPlaybackStart(false, 0, 1_000)).toEqual({
+      positionMs: 0,
+      timestampMs: 1_000,
+    });
+    expect(getOptimisticPlaybackStart(true, 42_000, 1_000)).toEqual({
+      positionMs: 42_000,
+      timestampMs: 1_000,
+    });
+  });
+
+  test("anchors the immediate pause state at the current position", () => {
+    expect(getOptimisticPlaybackPause(30_000, 1_000, 3_500, 120_000)).toEqual({
+      positionMs: 32_500,
+      timestampMs: 3_500,
+    });
   });
 
   test("recognizes keyboard actions that commit a range value", () => {
