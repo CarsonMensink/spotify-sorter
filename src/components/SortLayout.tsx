@@ -1,17 +1,21 @@
 "use client";
 
 import type { SortState } from "@/hooks/useSortState";
+import { useTrackDetails } from "@/hooks/useTrackDetails";
 import { PlaylistPanel } from "@/components/shared/PlaylistElements";
 import { SourceSelector } from "@/components/shared/SourceSelector";
 import { canRemoveFromPlaylist } from "@/lib/playlist-list";
+import { isPlaybackSliderDisabled } from "@/lib/playback-position";
 import {
   AlbumArt,
+  BackButton,
   EmptyInbox,
   PlayButton,
+  PlaybackSlider,
   RemoveFromSourceToggle,
   RoundActionButton,
-  SkipInfo,
   SkipButton,
+  TrackGenreSection,
   TrackInfo,
 } from "@/components/shared/TrackElements";
 
@@ -23,6 +27,12 @@ export function SortLayout({ state }: { state: SortState }) {
   const hasTracks = state.currentTrack !== null;
   const canRemoveFromSource =
     state.sourceType === "liked" || canRemoveFromPlaylist(state.sourcePlaylist);
+  // Show the track's Spotify genres and likely destinations while the user decides where it belongs.
+  const trackDetails = useTrackDetails(
+    state.currentTrack,
+    state.playlists,
+    state.sourcePlaylistId ? [state.sourcePlaylistId] : [],
+  );
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch lg:gap-8">
@@ -36,7 +46,20 @@ export function SortLayout({ state }: { state: SortState }) {
                 <AlbumArt track={state.currentTrack!} size="md" isPlaying={state.isPlaying} />
                 <div className="flex min-w-0 flex-1 flex-col justify-center gap-5">
                   <TrackInfo track={state.currentTrack!} compact />
+                  <PlaybackSlider
+                    positionMs={state.playbackPositionMs}
+                    durationMs={state.currentTrack!.durationMs}
+                    disabled={isPlaybackSliderDisabled(
+                      state.hasStartedPlayback,
+                      state.sorting,
+                    )}
+                    onSeek={state.handleSeek}
+                  />
                   <div className="flex items-start gap-4">
+                    <BackButton
+                      onClick={state.handleBack}
+                      disabled={state.sorting || !state.canGoBack}
+                    />
                     <div className="flex min-w-16 flex-col items-center gap-2">
                       <PlayButton
                         isPlaying={state.isPlaying}
@@ -85,7 +108,13 @@ export function SortLayout({ state }: { state: SortState }) {
                   onChange={state.setRemoveFromSource}
                   sourceType={state.sourceType}
                 />
-                <SkipInfo />
+                <TrackGenreSection
+                  genres={trackDetails.genres}
+                  recommendedPlaylists={trackDetails.recommendedPlaylists}
+                  loading={trackDetails.loading}
+                  onSelectPlaylist={state.handleSort}
+                  disabled={state.sorting}
+                />
               </div>
             </>
           ) : (

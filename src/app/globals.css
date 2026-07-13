@@ -74,6 +74,49 @@ select:disabled,
   animation: pulse-ring 2s ease-in-out infinite;
 }
 
+.playback-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border: 0;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--spotify-green) 0 var(--playback-progress),
+    var(--bg-highlight) var(--playback-progress) 100%
+  );
+}
+
+.playback-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--spotify-green);
+}
+
+.playback-slider::-moz-range-track {
+  height: 4px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--bg-highlight);
+}
+
+.playback-slider::-moz-range-progress {
+  height: 4px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--spotify-green);
+}
+
+.playback-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--spotify-green);
+}
+
 @keyframes slide-up {
   from {
     opacity: 0;

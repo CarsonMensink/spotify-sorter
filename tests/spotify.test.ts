@@ -36,6 +36,7 @@ import {
   pausePlayback,
   removeTrackFromLikes,
   removeTrackFromPlaylist,
+  seekPlayback,
   setTokenCookies,
   SpotifyAuthError,
   spotifyFetch,
@@ -467,6 +468,17 @@ describe("spotify API wrappers", () => {
     await expect(startPlayback("spotify:track:id")).rejects.toBeInstanceOf(SpotifyAuthError);
   });
 
+  test("startPlayback resumes the active device when no track URI is provided", async () => {
+    seedValidCookies("access");
+    vi.mocked(fetch).mockResolvedValueOnce(emptyResponse(204) as Response);
+
+    await expect(startPlayback()).resolves.toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.spotify.com/v1/me/player/play",
+      expect.objectContaining({ method: "PUT", body: undefined }),
+    );
+  });
+
   test("pausePlayback treats 204 and 404 responses as non-errors", async () => {
     seedValidCookies("access");
     vi.mocked(fetch).mockResolvedValueOnce(emptyResponse(204) as Response);
@@ -474,6 +486,26 @@ describe("spotify API wrappers", () => {
 
     vi.mocked(fetch).mockResolvedValueOnce(textResponse("no device", { status: 404 }) as Response);
     await expect(pausePlayback()).resolves.toBeUndefined();
+  });
+
+  test("seekPlayback sends an integer position and handles playback errors", async () => {
+    seedValidCookies("access");
+    vi.mocked(fetch).mockResolvedValueOnce(emptyResponse(204) as Response);
+
+    await expect(seekPlayback(42_750)).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.spotify.com/v1/me/player/seek?position_ms=42750",
+      expect.objectContaining({
+        method: "PUT",
+        headers: { Authorization: "Bearer access" },
+      }),
+    );
+
+    vi.mocked(fetch).mockResolvedValueOnce(textResponse("no device", { status: 404 }) as Response);
+    await expect(seekPlayback(1_000)).rejects.toThrow("No active Spotify device");
+
+    vi.mocked(fetch).mockResolvedValueOnce(textResponse("expired", { status: 401 }) as Response);
+    await expect(seekPlayback(1_000)).rejects.toBeInstanceOf(SpotifyAuthError);
   });
 
   test("fetchArtistsGenresMap deduplicates ids, chunks requests, and fills missing artists", async () => {
